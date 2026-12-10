@@ -9,8 +9,7 @@ from ehentai import log_setup
 
 
 def test_disabled_by_default(tmp_path, monkeypatch):
-    monkeypatch.setattr(log_setup, 'read_env', lambda **kwargs: {})
-    monkeypatch.setattr(log_setup, 'ENV_PATH', tmp_path / '.env')
+    monkeypatch.setattr(log_setup.config, 'CONFIG_PATH', tmp_path / 'config.toml')
     with patch.dict(os.environ, {}, clear=True):
         log_setup.configure_file_logging()
     assert not (tmp_path / 'logs').exists()
@@ -19,11 +18,12 @@ def test_disabled_by_default(tmp_path, monkeypatch):
 def test_configuration_and_output(tmp_path, monkeypatch, caplog):
     root = logging.getLogger()
     before = set(root.handlers)
-    monkeypatch.setattr(log_setup, 'read_env', lambda **kwargs: {
-        'LOG_ENABLED': 'true', 'LOG_DIR': 'custom',
-        'LOG_MAX_MB': '2', 'LOG_RETENTION_DAYS': '7',
-    })
-    monkeypatch.setattr(log_setup, 'ENV_PATH', tmp_path / '.env')
+    config_path = tmp_path / 'config.toml'
+    config_path.write_text(
+        'LOG_ENABLED = true\nLOG_DIR = "custom"\nLOG_MAX_MB = 2\nLOG_RETENTION_DAYS = 7\n',
+        encoding='utf-8',
+    )
+    monkeypatch.setattr(log_setup.config, 'CONFIG_PATH', config_path)
     caplog.set_level(logging.INFO)
     try:
         with patch.dict(os.environ, {}, clear=True):
@@ -68,14 +68,14 @@ def test_rotation_and_expiration_only_delete_owned_backups(tmp_path):
 
 @pytest.mark.parametrize('config', [
     {'LOG_ENABLED': 'maybe'},
-    {'LOG_ENABLED': 'true', 'LOG_MAX_MB': '0'},
-    {'LOG_ENABLED': 'true', 'LOG_RETENTION_DAYS': '-1'},
+    {'LOG_ENABLED': True, 'LOG_MAX_MB': 0},
+    {'LOG_ENABLED': True, 'LOG_RETENTION_DAYS': -1},
 ])
 def test_invalid_enabled_configuration(config, monkeypatch, tmp_path):
     root = logging.getLogger()
     before = set(root.handlers)
-    monkeypatch.setattr(log_setup, 'ENV_PATH', tmp_path / '.env')
-    monkeypatch.setattr(log_setup, 'read_env', lambda **kwargs: config)
+    monkeypatch.setattr(log_setup.config, 'CONFIG_PATH', tmp_path / 'config.toml')
+    monkeypatch.setattr(log_setup.config, 'read_config', lambda **kwargs: config)
     try:
         with patch.dict(os.environ, {}, clear=True), pytest.raises(ValueError):
             log_setup.configure_file_logging()

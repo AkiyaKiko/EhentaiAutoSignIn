@@ -8,6 +8,7 @@ dependencies = [
     "bs4>=0.0.2",
     "requests[socks]>=2.32.4",
     "schedule>=1.2.2",
+    "tomlkit>=0.13,<1",
     "urllib3>=2.5.0",
 ]
 

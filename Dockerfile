@@ -11,7 +11,7 @@ RUN apt-get update \
     && apt-get install --no-install-recommends -y tzdata \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md main.py notify.py ./
+COPY pyproject.toml README.md config.example.toml main.py notify.py ./
 COPY ehentai/ ./ehentai/
 RUN pip install --no-cache-dir . \
     && mkdir /data \

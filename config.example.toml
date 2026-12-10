@@ -1,0 +1,32 @@
+# File logging is optional. Keep these settings near the top so startup
+# errors in later lines can still be written to the log.
+LOG_ENABLED = false
+LOG_DIR = "logs" # Relative to this file's directory, or use an absolute path.
+LOG_MAX_MB = 5
+LOG_RETENTION_DAYS = 30
+
+# Copy the complete Cookie header. The event field must contain a number.
+# The application writes updated Cookie values back here.
+E_COOKIE = 'ipb_member_id=YOUR_MEMBER_ID; ipb_pass_hash=YOUR_PASS_HASH; event=111'
+
+# Optional HTTP, HTTPS, SOCKS4 or SOCKS5 proxy for sign-in requests.
+# Examples: http://127.0.0.1:7890, https://127.0.0.1:7890, socks4://127.0.0.1:1080
+# socks4a:// and socks5h:// use the proxy to resolve hostnames.
+# SOCKS5 example: socks5h://127.0.0.1:1080
+E_PROXY = ""
+E_USER_AGENT = ""
+
+# Local 24-hour times in ascending order. Duplicates are ignored.
+# [] uses the default: 00:30, 02:30, ..., 22:30, every day.
+# Example: E_SCHEDULE = ["00:30", "6:30", "11:11", "18:30"]
+E_SCHEDULE = []
+
+# Keep this table at the end. An empty table disables notifications.
+# To use multiple channels, enable fields from each one in the same table.
+[Notify]
+# GOTIFY_URL = "https://gotify.example.com"
+# GOTIFY_TOKEN = "YOUR_APP_TOKEN"
+# GOTIFY_PRIORITY = 5
+# TG_BOT_TOKEN = "YOUR_BOT_TOKEN"
+# TG_USER_ID = "YOUR_USER_ID"
+# HITOKOTO = true

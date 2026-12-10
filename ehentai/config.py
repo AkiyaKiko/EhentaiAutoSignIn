@@ -1,10 +1,12 @@
 """读取本地配置、保存 Cookie 和解析签到时间。"""
-import json
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
+
+import tomlkit
+from tomlkit.exceptions import ParseError
 
 
 def application_dir():
@@ -17,61 +19,49 @@ def application_dir():
     return Path(__file__).resolve().parent.parent
 
 
-ENV_PATH = application_dir() / '.env'
-DEFAULT_SCHEDULE = ('00:30', '06:30', '12:30', '18:30')
+CONFIG_PATH = application_dir() / 'config.toml'
+DEFAULT_SCHEDULE = tuple(f'{hour:02d}:30' for hour in range(0, 24, 2))
 
 
-def read_env(path=ENV_PATH, *, keys=None):
-    """读取 .env；指定 keys 时只解析所需配置，供日志提前初始化。"""
-    values = {}
-    if not path.exists():
-        return values
-    for number, line in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1):
-        line = line.strip()
-        if not line or line.startswith('#'):
-            continue
-        if line.startswith('export '):
-            line = line[7:].lstrip()
-        key, separator, value = line.partition('=')
-        key, value = key.strip(), value.strip()
-        if keys is not None and key not in keys:
-            continue
-        if not separator or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key):
-            raise ValueError(f'.env 第 {number} 行格式无效')
-        if value.startswith('"'):
+def read_document(path, *, for_logging=False):
+    """读取可编辑的 TOML 文档，保留注释和原有格式。"""
+    try:
+        with path.open(encoding='utf-8-sig', newline='') as source:
+            content = source.read()
+    except FileNotFoundError:
+        return tomlkit.document()
+    try:
+        return tomlkit.parse(content)
+    except ParseError as exc:
+        if not for_logging:
+            raise ValueError(f'{path.name} TOML 格式无效（第 {exc.line} 行，第 {exc.col + 1} 列）。') from None
+        # 先恢复错误前的完整配置，使程序可以记录 TOML 语法错误。
+        lines = content.splitlines(keepends=True)
+        end = min(len(lines), exc.line - 1)
+        while end > 0:
             try:
-                value = json.loads(value)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f'.env 第 {number} 行的双引号值无效') from exc
-            if not isinstance(value, str):
-                raise ValueError(f'.env 第 {number} 行必须是字符串')
-        elif value.startswith("'"):
-            if not value.endswith("'") or len(value) < 2:
-                raise ValueError(f'.env 第 {number} 行的单引号未闭合')
-            value = value[1:-1]
-        values[key] = value
-    return values
+                return tomlkit.parse(''.join(lines[:end]))
+            except ParseError as prefix_error:
+                end = min(end - 1, prefix_error.line - 1)
+        return tomlkit.document()
 
 
-def save_cookie(cookie, path=ENV_PATH):
-    """原子替换 .env 中的 E_COOKIE，同时保留其他配置和注释。"""
-    lines = path.read_text(encoding='utf-8-sig').splitlines(keepends=True) if path.exists() else []
-    replacement = 'E_COOKIE=' + json.dumps(cookie, ensure_ascii=False) + '\n'
-    found = False
-    for index, line in enumerate(lines):
-        if re.match(r'^\s*(?:export\s+)?E_COOKIE\s*=', line):
-            lines[index] = replacement
-            found = True
-    if not found:
-        if lines and not lines[-1].endswith(('\n', '\r')):
-            lines[-1] += '\n'
-        lines.append(replacement)
+def read_config(path=None, *, for_logging=False):
+    """返回程序使用的原生 Python 配置值。"""
+    return read_document(path if path is not None else CONFIG_PATH, for_logging=for_logging).unwrap()
+
+
+def save_cookie(cookie, path=None):
+    """原子写回 TOML 中的 E_COOKIE，同时保留其他配置和注释。"""
+    path = path if path is not None else CONFIG_PATH
+    document = read_document(path)
+    document['E_COOKIE'] = cookie
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='',
                                          dir=path.parent, delete=False) as output:
             temporary = Path(output.name)
-            output.writelines(lines)
+            output.write(document.as_string())
         os.replace(temporary, path)
     finally:
         if temporary is not None and temporary.exists():
@@ -79,17 +69,28 @@ def save_cookie(cookie, path=ENV_PATH):
 
 
 def scheduled_times():
-    """读取每天执行的本地时间，缺省时每天执行四次。"""
-    value = read_env().get('E_SCHEDULE', os.getenv('E_SCHEDULE', ''))
-    if not value.strip():
+    """读取每天执行的本地时间，缺省时每两小时执行一次。"""
+    values = read_config()
+    if 'E_SCHEDULE' in values:
+        entries = values['E_SCHEDULE']
+    else:
+        fallback = os.getenv('E_SCHEDULE', '').strip()
+        entries = fallback.split(',') if fallback else []
+
+    invalid = 'E_SCHEDULE 必须是 24 小时制时间数组，例如 ["00:30", "2:30"]。'
+    if not isinstance(entries, list):
+        raise ValueError(invalid)
+    if not entries:
         return DEFAULT_SCHEDULE
 
     times = []
     seen = set()
-    for item in value.split(','):
+    for item in entries:
+        if not isinstance(item, str):
+            raise ValueError(invalid)
         item = item.strip()
         if not re.fullmatch(r'(?:[0-9]|[01][0-9]|2[0-3]):[0-5][0-9]', item):
-            raise ValueError('E_SCHEDULE 格式无效，请使用逗号分隔的 24 小时制时间，例如 00:30,6:30。')
+            raise ValueError(invalid)
         hour, minute = item.split(':')
         normalized = f'{int(hour):02d}:{minute}'
         if normalized in seen:

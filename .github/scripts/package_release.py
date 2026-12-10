@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-DOCUMENTS = ('README.md', 'README.en.md', 'README.qinglong.md', '.env.example', 'LICENSE', 'notify.py')
+DOCUMENTS = ('README.md', 'README.zh-CN.md', 'README.qinglong.md', 'config.example.toml', 'LICENSE', 'notify.py')
 PLATFORMS = {
     'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64',
     'macos-x64', 'macos-arm64',
@@ -85,13 +85,14 @@ def verify_extraction(archive, platform_name):
     with tempfile.TemporaryDirectory(prefix='ehentai-release-check-') as directory:
         destination = Path(directory) / 'extract'
         destination.mkdir(mode=0o700)
-        config = destination / '.env'
-        config.write_bytes(b'existing configuration\n')
+        configs = (destination / 'config.toml', destination / '.env')
+        for config in configs:
+            config.write_bytes(b'existing configuration\n')
         logs = destination / 'logs'
         logs.mkdir(mode=0o700)
         log = logs / 'ehentai.log'
         log.write_bytes(b'existing log\n')
-        protected = (destination, config, logs, log)
+        protected = (destination, *configs, logs, log)
         def metadata(path):
             info = path.stat()
             return stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid
@@ -102,7 +103,9 @@ def verify_extraction(archive, platform_name):
         )
         if [metadata(path) for path in protected] != before:
             raise ValueError('解压改变了目标目录或已有运行数据的权限或属主')
-        if config.read_bytes() != b'existing configuration\n' or log.read_bytes() != b'existing log\n':
+        if any(config.read_bytes() != b'existing configuration\n' for config in configs):
+            raise ValueError('解压覆盖了已有配置')
+        if log.read_bytes() != b'existing log\n':
             raise ValueError('解压覆盖了已有配置或日志')
         for name, mode in expected_members(platform_name).items():
             path = destination / name
@@ -112,16 +115,19 @@ def verify_extraction(archive, platform_name):
 
 
 def smoke_test(executable):
-    """从其他工作目录启动，确认程序读取可执行文件旁的 .env。"""
+    """从其他工作目录启动，确认程序读取可执行文件旁的 TOML 配置。"""
     with tempfile.TemporaryDirectory() as directory:
         directory = Path(directory)
         program_dir = directory / 'program'
         program_dir.mkdir()
         program = program_dir / executable.name
         shutil.copy2(executable, program)
-        # 无需访问网络：无效时间应在读取相邻 .env 后立即报错。
-        (program_dir / '.env').write_text("E_COOKIE='event=111'\nE_SCHEDULE='invalid'\n", encoding='utf-8')
+        # 无需访问网络：无效时间应在读取相邻配置后立即报错。
+        (program_dir / 'config.toml').write_text(
+            'E_COOKIE = "event=111"\nE_SCHEDULE = ["invalid"]\n', encoding='utf-8',
+        )
         env = os.environ.copy()
+        env.pop('EHENTAI_DATA_DIR', None)
         env['LOG_ENABLED'] = 'false'
         result = subprocess.run([str(program)], cwd=directory, env=env, capture_output=True, timeout=60)
         if result.returncode == 0 or b'E_SCHEDULE' not in result.stderr:

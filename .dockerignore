@@ -1,6 +1,7 @@
 *
 !Dockerfile
 !pyproject.toml
+!config.example.toml
 !README.md
 !main.py
 !notify.py

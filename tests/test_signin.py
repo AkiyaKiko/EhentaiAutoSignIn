@@ -14,10 +14,11 @@ def response(html, set_cookies=()):
 
 
 def test_cookie_update_persists_and_notifies(tmp_path, monkeypatch):
-    path = tmp_path / '.env'
+    path = tmp_path / 'config.toml'
     path.write_text(
-        "# keep comment\nE_COOKIE='ipb_member_id=123; event=old; other=value'\n"
-        "Notify='{\"GOTIFY_URL\":\"https://example.com\",\"GOTIFY_TOKEN\":\"token\"}'\n",
+        "# keep comment\nE_COOKIE = 'ipb_member_id=123; event=old; other=value' # Cookie\n"
+        'E_SCHEDULE = ["00:30", "06:30"]\n'
+        '[Notify]\nGOTIFY_URL = "https://example.com"\nGOTIFY_TOKEN = "token"\n',
         encoding='utf-8',
     )
     cookies = [
@@ -25,15 +26,17 @@ def test_cookie_update_persists_and_notifies(tmp_path, monkeypatch):
         'sk=abc; expires=Wed, 21 Oct 2037 07:28:00 GMT; Path=/',
     ]
     send = Mock()
-    monkeypatch.setattr(signin, 'read_env', lambda: config.read_env(path))
-    monkeypatch.setattr(signin, 'save_cookie', lambda value: config.save_cookie(value, path))
+    monkeypatch.setattr(config, 'CONFIG_PATH', path)
     monkeypatch.setattr(signin, 'request_page', lambda: response('<div id="eventpane"><p>Reward</p></div>', cookies))
     monkeypatch.setattr(signin.notify, 'send', send)
     with patch.dict(os.environ, {}, clear=True):
         assert signin.scrape() == ['Reward']
-        saved = config.read_env(path)
+        saved = config.read_config(path)
         assert saved['E_COOKIE'] == 'ipb_member_id=123; event=new; other=value; sk=abc'
         assert '# keep comment' in path.read_text(encoding='utf-8')
+        assert '# Cookie' in path.read_text(encoding='utf-8')
+        assert saved['E_SCHEDULE'] == ['00:30', '06:30']
+        assert saved['Notify']['GOTIFY_TOKEN'] == 'token'
         assert send.call_count == 2
         assert 'sk 过期时间' in send.call_args_list[0].args[1]
         assert send.call_args_list[1].args[1] == '签到成功！\nReward'
@@ -87,6 +90,7 @@ def test_request_errors_notify_and_propagate(monkeypatch):
 
 @pytest.mark.parametrize(('value', 'expected'), [
     ('', {}), ('{}', {}), ('{"HITOKOTO":false}', {'HITOKOTO': 'false'}),
+    ({'HITOKOTO': True}, {'HITOKOTO': 'true'}),
 ])
 def test_notification_configuration(value, expected):
     assert signin.parse_notify_config(value) == expected

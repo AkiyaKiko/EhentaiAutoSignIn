@@ -1,6 +1,6 @@
 # 旧版青龙面板部署教程
 
-> **旧版 `autosignin.py` 仅为青龙面板兼容而保留，后续不再维护。建议迁移到 [单机部署](README.md)。**
+> **旧版 `autosignin.py` 仅为青龙面板兼容而保留，后续不再维护。建议迁移到 [单机部署](README.zh-CN.md)。**
 
 本教程根据迁移前的 [README](https://github.com/AkiyaKiko/EhentaiAutoSignIn/blob/edc7016/README.md) 提取，并结合保留的脚本补充说明。
 
@@ -26,7 +26,7 @@ urllib3>=2.5.0
 
 登录 E-Hentai 后，可以在浏览器开发者工具的网络面板中查看请求头中的 Cookie。请妥善保管 Cookie。
 
-旧版脚本使用青龙面板的通知模块，通知渠道通过青龙面板的通知配置设置。它不会读取单机版 `.env` 中的 `Notify` 配置。
+旧版脚本使用青龙面板的通知模块，通知渠道通过青龙面板的通知配置设置。单机版 `config.toml` 中的 `[Notify]` 设置仅用于单机部署。
 
 ## 3. 添加订阅和定时任务
 

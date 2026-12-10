@@ -23,6 +23,7 @@ def package_root(tmp_path):
     for name in packaging.DOCUMENTS:
         (tmp_path / name).write_bytes(b'public file')
     (tmp_path / '.env').write_bytes(b'secret')
+    (tmp_path / 'config.toml').write_bytes(b'secret')
     (tmp_path / 'logs').mkdir()
     (tmp_path / 'logs' / 'ehentai.log').write_bytes(b'private log')
     return tmp_path
@@ -54,6 +55,8 @@ def test_all_platforms_have_exact_files_and_normalized_permissions(package_root,
     packaging.verify_archive(archive, target)
     with zipfile.ZipFile(archive) as bundle:
         assert set(bundle.namelist()) == set(packaging.expected_members(target))
+        assert {'README.md', 'README.zh-CN.md', 'config.example.toml'} <= set(bundle.namelist())
+        assert {'config.toml', '.env'}.isdisjoint(bundle.namelist())
         for member in bundle.infolist():
             assert member.create_system == 3
             assert member.extra == b''
@@ -71,7 +74,7 @@ def test_rejects_unsupported_platform_and_non_regular_source(package_root):
         packaging.create_archive(package_root, package_root / 'release', 'linux-x64')
 
 
-@pytest.mark.parametrize('name', ['./', '../outside', '/absolute', 'nested/file', '.env', 'logs/'])
+@pytest.mark.parametrize('name', ['./', '../outside', '/absolute', 'nested/file', '.env', 'config.toml', 'logs/'])
 def test_rejects_directory_and_unexpected_paths(untrusted_zip, name):
     archive = untrusted_zip(lambda items: setattr(items[0], 'filename', name))
     with pytest.raises(ValueError):

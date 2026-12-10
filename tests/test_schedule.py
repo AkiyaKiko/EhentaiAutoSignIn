@@ -8,25 +8,34 @@ import main
 from ehentai import config
 
 
+DEFAULT_TIMES = (
+    '00:30', '02:30', '04:30', '06:30', '08:30', '10:30',
+    '12:30', '14:30', '16:30', '18:30', '20:30', '22:30',
+)
+
+
 @pytest.mark.parametrize(('env_value', 'file_values', 'expected'), [
-    (None, {}, ('00:30', '06:30', '12:30', '18:30')),
-    ('01:15', {'E_SCHEDULE': ' 08:00, 20:30 '}, ('08:00', '20:30')),
-    ('01:15', {'E_SCHEDULE': ''}, ('00:30', '06:30', '12:30', '18:30')),
+    (None, {}, DEFAULT_TIMES),
+    ('01:15', {'E_SCHEDULE': [' 08:00', '20:30 ']}, ('08:00', '20:30')),
+    ('01:15', {'E_SCHEDULE': []}, DEFAULT_TIMES),
     ('01:15', {}, ('01:15',)),
-    (None, {'E_SCHEDULE': '00:30,6:30,12:30,18:30'}, ('00:30', '06:30', '12:30', '18:30')),
-    (None, {'E_SCHEDULE': '00:30,6:30,11:11,12:30,18:30'}, ('00:30', '06:30', '11:11', '12:30', '18:30')),
-    (None, {'E_SCHEDULE': '6:30,06:30,12:30,6:30'}, ('06:30', '12:30')),
+    (None, {'E_SCHEDULE': ['00:30', '6:30', '12:30', '18:30']}, ('00:30', '06:30', '12:30', '18:30')),
+    (None, {'E_SCHEDULE': ['00:30', '6:30', '11:11', '12:30', '18:30']}, ('00:30', '06:30', '11:11', '12:30', '18:30')),
+    (None, {'E_SCHEDULE': ['6:30', '06:30', '12:30', '6:30']}, ('06:30', '12:30')),
 ])
 def test_defaults_and_custom_times(env_value, file_values, expected, monkeypatch):
-    monkeypatch.setattr(config, 'read_env', lambda: file_values)
+    monkeypatch.setattr(config, 'read_config', lambda: file_values)
     env = {} if env_value is None else {'E_SCHEDULE': env_value}
     with patch.dict(os.environ, env, clear=True):
         assert config.scheduled_times() == expected
 
 
-@pytest.mark.parametrize('value', ['24:00', '12:60', '08:00,', '12:30,6:30', '6:30,12:30,11:11'])
+@pytest.mark.parametrize('value', [
+    ['24:00'], ['12:60'], ['08:00', ''], ['12:30', '6:30'], ['6:30', '12:30', '11:11'],
+    '08:00,12:00', [12],
+])
 def test_invalid_times_are_rejected(value, monkeypatch):
-    monkeypatch.setattr(config, 'read_env', lambda: {'E_SCHEDULE': value})
+    monkeypatch.setattr(config, 'read_config', lambda: {'E_SCHEDULE': value})
     with pytest.raises(ValueError, match='E_SCHEDULE'):
         config.scheduled_times()
 

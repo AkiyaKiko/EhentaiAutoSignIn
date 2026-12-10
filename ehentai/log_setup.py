@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import time
 
-from .config import ENV_PATH, read_env
+from . import config
 
 LOG_FORMAT = '%(asctime)s - %(levelname)s - %(message)s'
 
@@ -65,27 +65,19 @@ class RetainedRotatingFileHandler(RotatingFileHandler):
 
 
 def configure_file_logging():
-    """按 .env 配置启用文件日志；默认只输出到控制台。"""
+    """按 TOML 配置启用文件日志；默认只输出到控制台。"""
     keys = ('LOG_ENABLED', 'LOG_DIR', 'LOG_MAX_MB', 'LOG_RETENTION_DAYS')
     values = {key: os.getenv(key, '') for key in keys}
     errors = []
-    # 只解析日志字段，使其他配置行出错时仍能记录启动错误。
-    for key in keys:
-        try:
-            values.update(read_env(keys={key}))
-        except ValueError as exc:
-            errors.append(exc)
-            values[key] = ''
-    enabled = values['LOG_ENABLED'].strip().lower()
+    values.update(config.read_config(for_logging=True))
+    enabled = str(values['LOG_ENABLED']).strip().lower()
     if enabled in ('', 'false', '0', 'no', 'off'):
-        if errors:
-            raise errors[0]
         return
     if enabled not in ('true', '1', 'yes', 'on'):
         raise ValueError('LOG_ENABLED 必须为 true 或 false。')
 
     def positive_integer(key, default):
-        value = values[key].strip() or str(default)
+        value = str(values[key]).strip() or str(default)
         if not re.fullmatch(r'[0-9]+', value) or int(value) <= 0:
             errors.append(ValueError(f'{key} 必须是正整数。'))
             return default
@@ -93,11 +85,14 @@ def configure_file_logging():
 
     max_mb = positive_integer('LOG_MAX_MB', 5)
     retention_days = positive_integer('LOG_RETENTION_DAYS', 30)
-    default_directory = ENV_PATH.parent / 'logs'
+    data_directory = config.CONFIG_PATH.parent
+    default_directory = data_directory / 'logs'
     try:
+        if not isinstance(values['LOG_DIR'], str):
+            raise ValueError('LOG_DIR 必须是字符串。')
         directory = Path(values['LOG_DIR'].strip() or 'logs').expanduser()
         if not directory.is_absolute():
-            directory = ENV_PATH.parent / directory
+            directory = data_directory / directory
         directory.mkdir(parents=True, exist_ok=True)
         handler = RetainedRotatingFileHandler(directory / 'ehentai.log', max_mb * 1024 * 1024, retention_days)
     except (OSError, ValueError) as exc:

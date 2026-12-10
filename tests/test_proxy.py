@@ -14,7 +14,7 @@ from ehentai import signin
     'socks5://127.0.0.1:1080', 'socks5h://127.0.0.1:1080',
 ])
 def test_proxy_configuration_reaches_request(proxy, monkeypatch):
-    monkeypatch.setattr(signin, 'read_env', lambda: {
+    monkeypatch.setattr(signin, 'read_config', lambda: {
         'E_COOKIE': 'id=value', 'E_PROXY': proxy, 'Notify': '',
     })
     get = Mock()

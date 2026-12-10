@@ -10,7 +10,7 @@ import requests
 from bs4 import BeautifulSoup
 
 import notify
-from .config import read_env, save_cookie
+from .config import read_config, save_cookie
 
 URL = 'https://e-hentai.org/news.php'
 headers = {
@@ -68,15 +68,15 @@ def mask_cookie(cookie):
 
 
 def parse_notify_config(raw_notify):
-    """解析 Notify JSON，并校验字段是否来自通知模块。"""
-    if not raw_notify:
-        return {}
-    try:
-        config = json.loads(raw_notify)
-    except json.JSONDecodeError as exc:
-        raise ValueError('Notify 必须是有效的 JSON 对象。') from exc
+    """校验通知表，也接受环境变量中的旧 JSON 格式。"""
+    config = raw_notify
+    if isinstance(raw_notify, str):
+        try:
+            config = json.loads(raw_notify or '{}')
+        except json.JSONDecodeError:
+            raise ValueError('Notify 环境变量必须是有效的 JSON 对象。') from None
     if not isinstance(config, dict):
-        raise ValueError('Notify 必须是 JSON 对象。')
+        raise ValueError('Notify 必须是 TOML 表或环境变量中的 JSON 对象。')
     unknown = set(config) - NOTIFY_KEYS
     if unknown:
         raise ValueError(f'Notify 包含未知字段: {", ".join(sorted(unknown))}')
@@ -93,16 +93,17 @@ def parse_notify_config(raw_notify):
 def init_config():
     """每次签到前重新读取配置，供请求和通知使用。"""
     global notification_config
-    # .env 优先，确保上次持久化的 Cookie 在下次运行时生效。
+    # 文件配置优先，确保上次写回的 Cookie 在下次运行时生效。
     values = {key: os.getenv(key, '') for key in ('E_PROXY', 'E_COOKIE', 'E_USER_AGENT', 'Notify')}
-    values.update(read_env())
-    proxy = values.get('E_PROXY', '')
-    cookie = values.get('E_COOKIE', '')
-    user_agent = values.get('E_USER_AGENT', '')
-    raw_notify = values.get('Notify', '')
-
+    values.update(read_config())
+    for key in ('E_PROXY', 'E_COOKIE', 'E_USER_AGENT'):
+        if not isinstance(values[key], str):
+            raise ValueError(f'{key} 必须是字符串。')
+    proxy = values['E_PROXY']
+    cookie = values['E_COOKIE']
+    user_agent = values['E_USER_AGENT']
     if not cookie:
-        raise ValueError('请在 .env 或环境变量中设置 E_COOKIE。')
+        raise ValueError('请在 config.toml 或环境变量中设置 E_COOKIE。')
     proxies.clear()
     if proxy:
         proxies.update(http=proxy, https=proxy)
@@ -113,7 +114,7 @@ def init_config():
         headers['User-Agent'] = user_agent
 
     notification_config = {}
-    notification_config = parse_notify_config(raw_notify)
+    notification_config = parse_notify_config(values['Notify'])
     os.environ['E_COOKIE'] = cookie
 
 
@@ -136,7 +137,7 @@ def parse_set_cookie(raw_headers):
 
 
 def update_cookie(new_cookies, expires):
-    """合并受支持的 Cookie 字段，并在变化时写回 .env。"""
+    """合并受支持的 Cookie 字段，并在变化时写回 config.toml。"""
     old_cookie = os.getenv('E_COOKIE', '')
     current = {}
 
@@ -161,7 +162,7 @@ def update_cookie(new_cookies, expires):
     os.environ['E_COOKIE'] = new_cookie
     headers['Cookie'] = new_cookie
 
-    logging.info(f'已更新 .env 中的 E_COOKIE：{mask_cookie(new_cookie)}')
+    logging.info(f'已更新 config.toml 中的 E_COOKIE：{mask_cookie(new_cookie)}')
 
     lines = [
         f'{key} 过期时间: {value}'
